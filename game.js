@@ -589,15 +589,8 @@ mainMenuBtn.onclick = ()=>{
 /* 🎯 SETTINGS */
 /* ===================== */
 
-const animals = ["🐬","🐠","🐙","🐡","🦑"]
-
-const animalNames = {
-  "🐬":"dolphin",
-  "🐠":"fish",
-  "🐙":"octopus",
-  "🐡":"blowfish",
-  "🦑":"squid"
-}
+let animals = ["🦋","🐌","🐛","🐝","🐞"]
+let animalNames = {}      // filled in by the game theme
 
 const ROWS = 4          // 7 columns x 4 rows = 28 creatures
 
@@ -606,27 +599,154 @@ const ROWS = 4          // 7 columns x 4 rows = 28 creatures
 const COLOR_KEYS  = ["red","yellow","green","blue","purple"]
 const COLOR_NAMES = { red:"Red", yellow:"Yellow", green:"Green", blue:"Blue", purple:"Purple" }
 
-const THEME_EMOJI = {
+/* 🔷 shape themes: always exactly the 5 colours */
+const SHAPE_THEMES = {
   heart:  { red:"❤️", yellow:"💛", green:"💚", blue:"💙", purple:"💜" },
   circle: { red:"🔴", yellow:"🟡", green:"🟢", blue:"🔵", purple:"🟣" },
   square: { red:"🟥", yellow:"🟨", green:"🟩", blue:"🟦", purple:"🟪" }
 }
 const THEME_NAMES = { heart:"Heart", circle:"Circle", square:"Square" }
 
+/* 🎁 picture themes: ANY number of items per theme (add more lines whenever you like).
+      Each line = [emoji, name shown in the dropdown, colour of the tile behind it].
+      The spinning box shows the scoring item + 4 random others from the same theme.
+      (🦋🐌🐛🐝🐞 are the bugs on the board and 🐶🐯 are the teams — don't use them here) */
+const PICTURE_THEMES = {
+
+  animal: [
+    ["🦊","Fox","red"], ["🐸","Frog","green"], ["🦦","Otter","blue"], ["🦄","Unicorn","purple"],
+    ["🐧","Penguin","blue"], ["🐢","Turtle","green"], ["🐨","Koala","purple"]
+  ],
+
+  fruit: [
+    ["🍎","Apple","red"], ["🍌","Banana","yellow"], ["🍏","Green Apple","green"], ["🍇","Grapes","purple"],
+    ["🍉","Watermelon","green"], ["🍓","Strawberry","red"], ["🍊","Orange","yellow"], ["🍋","Lemon","yellow"],
+    ["🍒","Cherries","red"], ["🍍","Pineapple","yellow"], ["🥝","Kiwi","green"], ["🍑","Peach","red"]
+  ],
+
+  sweet: [
+    ["🍦","Ice Cream","blue"], ["🍩","Donut","purple"], ["🍪","Cookie","yellow"], ["🍫","Chocolate","red"],
+    ["🍬","Candy","green"], ["🍭","Lollipop","red"], ["🧁","Cupcake","purple"], ["🎂","Birthday Cake","red"],
+    ["🍰","Cake Slice","yellow"], ["🍿","Popcorn","yellow"], ["🍮","Pudding","yellow"], ["🍯","Honey","yellow"]
+  ],
+
+  toy: [
+    ["🧸","Teddy Bear","yellow"], ["⚽","Soccer Ball","green"], ["🏀","Basketball","red"], ["🎈","Balloon","red"],
+    ["🎲","Dice","purple"], ["🎮","Game","blue"], ["🚗","Car","red"], ["🤖","Robot","blue"],
+    ["🚀","Rocket","red"], ["🧩","Puzzle","green"], ["🥁","Drum","red"], ["🎺","Trumpet","yellow"]
+  ],
+
+  treasure: [
+    ["💎","Gem","blue"], ["👑","Crown","yellow"], ["🏆","Trophy","yellow"], ["💰","Money Bag","yellow"],
+    ["🔑","Key","yellow"], ["🎁","Gift","red"], ["🏅","Medal","yellow"], ["💍","Ring","purple"],
+    ["⭐","Star","yellow"], ["🔮","Crystal Ball","purple"], ["🧭","Compass","blue"], ["🔔","Bell","yellow"]
+  ],
+
+  school: [
+    ["✏️","Pencil","yellow"], ["📚","Books","red"], ["🎒","Backpack","blue"], ["🖍️","Crayon","red"],
+    ["📏","Ruler","green"], ["✂️","Scissors","purple"], ["📎","Paperclip","blue"], ["📓","Notebook","green"],
+    ["🎨","Paint Palette","purple"], ["🖊️","Pen","blue"], ["🧮","Abacus","red"], ["🔬","Microscope","purple"]
+  ]
+}
+
+/* every item of a theme: { key, emoji, label (dropdown), full (popup name), color (tile) } */
+function themeItems(theme){
+  if(SHAPE_THEMES[theme]){
+    return COLOR_KEYS.map(k => ({
+      key:k, emoji:SHAPE_THEMES[theme][k], label:COLOR_NAMES[k],
+      full:COLOR_NAMES[k] + " " + THEME_NAMES[theme], color:k
+    }))
+  }
+  if(PICTURE_THEMES[theme]){
+    return PICTURE_THEMES[theme].map(([emoji,name,color]) => ({
+      key:name.toLowerCase().replace(/\s+/g,"-"), emoji, label:name, full:name, color
+    }))
+  }
+  return []
+}
+
 let currentTheme = "heart"
 let currentColor = "blue"
+
+/* 💾 remember the chosen shape + colour (so even if the browser reloads the page,
+      the game comes back with the same scoring heart/colour) */
+try{
+  const saved = (localStorage.getItem("seablast_theme") || "").split("|")
+  if(themeItems(saved[0]).some(i => i.key === saved[1])){
+    currentTheme = saved[0]
+    currentColor = saved[1]
+  }
+}catch(e){}
 
 /* the 5 emojis on the spinning box right now */
 let SHAPES = []
 
 function shapeName(emoji){
-  const set = THEME_EMOJI[currentTheme]
-  const key = Object.keys(set).find(k => set[k] === emoji)
-  return COLOR_NAMES[key] + " " + THEME_NAMES[currentTheme]
+  const item = themeItems(currentTheme).find(i => i.emoji === emoji)
+  return item ? item.full : emoji
 }
 
 const WIN_COUNT = 4     // first team to collect 4 wins
-const TARGET_CHANCE = 0.25   // 🎯 chance a catch lands on the scoring colour (was 20%)
+const TARGET_CHANCE = 0.33   // 🎯 chance a catch lands on the scoring colour (about 1 in 3)
+const PITY_MISSES = 4       // 🍀 after this many misses in a row, that team's next catch is a guaranteed heart
+let missStreak = { dog:0, tiger:0 }   // misses in a row, per team
+
+/* 🟩 "GET IT" button — moderator arms it so the NEXT catch this round is a guaranteed heart.
+      It turns dark green while armed and goes back to normal green when the next round starts. */
+let forceHeart = false
+function setForceHeart(on){
+  forceHeart = on
+  getItBtn.classList.toggle("active", on)
+  getItBtn.setAttribute("aria-pressed", on ? "true" : "false")
+  syncGetMissButtons()
+}
+
+/* 👁 PEEK — the result of this round is decided when the round starts, so the moderator can look at it
+      (hidden until PEEK is pressed) and then press GET IT / MISS or just let it happen */
+let plannedNatural = ""     // what would happen if nobody presses anything
+let plannedOther   = ""     // the non-scoring shape used when MISS is pressed
+let peekOpen = false
+
+function rollPlan(){
+  const teamKey = currentTeam === "dog" ? "dog" : "tiger"
+  const others = SHAPES.filter(x => x !== targetShape)
+  plannedOther   = others[Math.floor(Math.random()*others.length)]
+  plannedNatural = (missStreak[teamKey] >= PITY_MISSES || Math.random() < TARGET_CHANCE) ? targetShape : plannedOther
+  peekOpen = false
+  refreshPeek()
+}
+
+/* the shape this round's catch will really land on */
+function currentPlan(){
+  if(forceHeart) return targetShape
+  if(forceMiss)  return plannedOther
+  return plannedNatural
+}
+
+function refreshPeek(){
+  peekBtn.classList.toggle("active", peekOpen)
+  peekBtn.setAttribute("aria-pressed", peekOpen ? "true" : "false")
+  peekBtn.innerHTML = (peekOpen && currentPlan()) ? `<span class="peek-emoji">${currentPlan()}</span>` : "PEEK"
+}
+
+/* the button that is NOT armed turns muted light grey (and can't be pressed) while the other is on */
+function syncGetMissButtons(){
+  getItBtn.classList.toggle("muted", forceMiss)
+  getItBtn.disabled = forceMiss
+  missBtn.classList.toggle("muted", forceHeart)
+  missBtn.disabled = forceHeart
+  refreshPeek()
+}
+
+/* 🟩 "MISS" button — the opposite: the NEXT catch this round is guaranteed NOT to be the scoring shape.
+      Works like GET IT (dark green while armed, resets next round) and the two can't both be on. */
+let forceMiss = false
+function setForceMiss(on){
+  forceMiss = on
+  missBtn.classList.toggle("active", on)
+  missBtn.setAttribute("aria-pressed", on ? "true" : "false")
+  syncGetMissButtons()
+}
 
 let targetShape = "💙"  // the emoji that scores (set by the 2 dropdowns)
 
@@ -634,10 +754,29 @@ let targetShape = "💙"  // the emoji that scores (set by the 2 dropdowns)
 let EMOJI_COLOR = {}
 
 function applyTheme(){
-  SHAPES = COLOR_KEYS.map(k => THEME_EMOJI[currentTheme][k])
+  const items  = themeItems(currentTheme)
+  const target = items.find(i => i.key === currentColor) || items[0]
+  currentColor = target.key
+
+  /* a big theme: the box spins the scoring item + 4 random others (re-picked every new game) */
+  let chosen = items
+  if(items.length > 5){
+    const others = items.filter(i => i !== target)
+    for(let i = others.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random()*(i + 1))
+      ;[others[i], others[j]] = [others[j], others[i]]
+    }
+    chosen = [target, ...others.slice(0, 4)]
+    for(let i = chosen.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random()*(i + 1))
+      ;[chosen[i], chosen[j]] = [chosen[j], chosen[i]]
+    }
+  }
+
+  SHAPES = chosen.map(i => i.emoji)
   EMOJI_COLOR = {}
-  COLOR_KEYS.forEach(k => EMOJI_COLOR[THEME_EMOJI[currentTheme][k]] = k)
-  targetShape = THEME_EMOJI[currentTheme][currentColor]
+  chosen.forEach(i => EMOJI_COLOR[i.emoji] = i.color)
+  targetShape = target.emoji
 }
 applyTheme()
 
@@ -654,6 +793,9 @@ let gameOver = false
 let dogScore = 0
 let tigerScore = 0
 
+let gameToken = 0        // changes on every new game, so old timers can't touch the new one
+let popupTimer = null    // (not used any more: the winner popup now stays until closed)
+
 
 
 /* ===================== */
@@ -666,6 +808,9 @@ const dogPoints = document.getElementById("dogPoints")
 const tigerPoints = document.getElementById("tigerPoints")
 const themeSelector = document.getElementById("themeSelector")
 const colorSelector = document.getElementById("colorSelector")
+const getItBtn = document.getElementById("getItBtn")
+const missBtn = document.getElementById("missBtn")
+const peekBtn = document.getElementById("peekBtn")
 
 const gameArea = document.getElementById("game-area")
 const forestGrid = document.getElementById("forestGrid")
@@ -693,7 +838,7 @@ function teamLabel(){
 
 function updateInstruction(){
   instructionText.innerHTML =
-    `<div class="instr-line">🕸️ Catch a sea creature, then spin! Land on ${targetShape} to score · First team to ${WIN_COUNT} ${targetShape} wins!</div>`
+    `<div class="instr-line">🕸️ Catch a ${currentGameTheme.noun}, then spin! Land on ${targetShape} to score · First team to ${WIN_COUNT} ${targetShape} wins!</div>`
 }
 
 
@@ -769,12 +914,15 @@ function addPoint(team){
   else tigerScore++
 
   renderScores()
+  if(!slot) return
 
   /* 💥 the slot pops in with a glow */
-  slot.classList.remove("pop")
+  slot.classList.remove("pop","golden")
   void slot.offsetWidth
-  slot.classList.add("pop")
-  burstFrom(slot, 14, ["✨","⭐",targetShape])
+  slot.classList.add("golden")          // ✨ grows big + lights up golden, then settles in
+  burstFrom(slot, 16, fxEmojis())
+  setTimeout(()=>{ if(slot.isConnected) burstFrom(slot, 10, fxEmojis()) }, 900)
+  setTimeout(()=> slot.classList.remove("golden"), 2050)
 }
 
 
@@ -822,7 +970,35 @@ function spawnAnimals(tiles){
     el.innerText = tile.dataset.animal
     el.dataset.animal = tile.dataset.animal
     el.dataset.caught = "false"
-    el.dataset.bubbly = Math.random() < 0.4 ? "true" : "false"   // 🫧 random bubble breathers
+    el.dataset.bubbly = Math.random() < 0.4 ? "true" : "false"   // ✨ random sparkle trails
+
+    /* 🎭 themed creatures each get their own move style + speed + start time
+          (Sea Blast's own sea creatures keep their original swimming) */
+    const info = currentGameTheme.bugs.find(b => b[0] === tile.dataset.animal)
+    if(info && info[2]){
+      const style = info[2]
+      const sp = (info[3] || 1) * (0.85 + Math.random()*0.3)
+      const rest = {                       // [chance to stop, shortest stop, extra stop]
+        glide:[0.010, 8, 16],  wander:[0.020, 10, 20], dash:[0.050, 15, 25], zig:[0.020, 8, 14],
+        float:[0.008, 10, 20], hop:[0.060, 10, 18],    march:[0.005, 12, 20], spin:[0.010, 8, 12],
+        orbit:[0.000, 10, 10]
+      }[style] || [0.02, 10, 20]
+      el.dataset.style = style
+      el.dataset.speed = sp
+      el.dataset.phase = Math.random()*6.28
+      el.dataset.pauseChance = rest[0]
+      el.dataset.pauseMin = rest[1]
+      el.dataset.pauseVar = rest[2]
+      el.dataset.vx = (Math.random()*4 - 2) * sp
+      el.dataset.vy = (Math.random()*4 - 2) * sp
+      if(Math.random() < 0.45){            // some start later, so they don't all move at once
+        el.dataset.moving = "false"
+        el.dataset.pauseTimer = 5 + Math.random()*50
+      }else{
+        el.dataset.moving = "true"
+        el.dataset.pauseTimer = 0
+      }
+    }
 
     /* 🎯 RANDOM POSITION */
     el.style.left = (15 + Math.random()*70) + "%"
@@ -878,9 +1054,10 @@ function startAnimalMovement(){
 
       /* ⏸️ START / STOP SYSTEM (FLOAT + DRIFT) */
 
-      if(moving && Math.random() < 0.02){
+      const pc = parseFloat(el.dataset.pauseChance)
+      if(moving && Math.random() < (isNaN(pc) ? 0.02 : pc)){
         el.dataset.moving = "false"
-        el.dataset.pauseTimer = 10 + Math.random()*20
+        el.dataset.pauseTimer = (parseFloat(el.dataset.pauseMin) || 10) + Math.random()*(parseFloat(el.dataset.pauseVar) || 20)
         return
       }
 
@@ -895,9 +1072,182 @@ function startAnimalMovement(){
         return
       }
 
+      /* ===================================================== */
+      /* 🐌 SNAIL — SMOOTH SLIDE */
+      /* ===================================================== */
+
+      const style = el.dataset.style
+
+      if(style){
+
+        const sp  = parseFloat(el.dataset.speed) || 1
+        const ph  = parseFloat(el.dataset.phase) || 0
+        const now = Date.now()
+
+        if(style === "glide"){                          // slow + smooth
+          vx += (Math.random()*0.3 - 0.15)
+          vy += (Math.random()*0.3 - 0.15)
+          el.style.transition = "0.6s ease-in-out"
+        }else if(style === "wander"){                   // random walk
+          vx += (Math.random()*0.8 - 0.4)
+          vy += (Math.random()*0.8 - 0.4)
+          el.style.transition = "0.3s ease-in-out"
+        }else if(style === "dash"){                     // sudden fast bursts, then coast
+          if(Math.random() < 0.07){
+            vx = (Math.random()*2 - 1) * 4.5 * sp
+            vy = (Math.random()*2 - 1) * 4.5 * sp
+          }
+          vx *= 0.96
+          vy *= 0.96
+          el.style.transition = "0.2s linear"
+        }else if(style === "zig"){                      // zig-zag
+          vx += Math.sin(now/450 + ph) * 0.5
+          vy += Math.cos(now/330 + ph) * 0.5
+          el.style.transition = "0.25s linear"
+        }else if(style === "float"){                    // slow up-and-down drifting
+          vx += (Math.random()*0.2 - 0.1)
+          vy = Math.sin(now/900 + ph) * 0.9 * sp
+          el.style.transition = "0.5s ease-in-out"
+        }else if(style === "hop"){                      // little jumps
+          if(Math.random() < 0.12){
+            vx = (Math.random()*2 - 1) * 3 * sp
+            vy = -(1.5 + Math.random()*2) * sp
+          }else{
+            vy += 0.35 * sp
+            vx *= 0.9
+          }
+          el.style.transition = "0.2s ease-out"
+        }else if(style === "march"){                    // steady sideways walk
+          if(Math.abs(vx) < 0.5*sp) vx = (vx < 0 ? -1 : 1) * 0.9 * sp
+          vx += (Math.random()*0.1 - 0.05)
+          vy *= 0.9
+          el.style.transition = "0.3s linear"
+        }else if(style === "orbit"){                    // going round in circles
+          const ang = now/700*sp + ph
+          vx = Math.cos(ang) * 1.6 * sp
+          vy = Math.sin(ang) * 1.6 * sp
+          el.style.transition = "0.2s linear"
+        }else if(style === "spin"){                     // spinning while it drifts
+          vx += (Math.random()*0.4 - 0.2)
+          vy += (Math.random()*0.4 - 0.2)
+          el.style.transition = "0.3s linear"
+        }
+
+        /* top speed per style: dashers are quick, gliders and marchers are slow */
+        const cap = ({glide:1.3, wander:2.2, dash:5, zig:2.4, float:1.6, hop:3.5, march:1.4, orbit:2.2, spin:2.2}[style] || 2.2) * sp
+        vx = Math.max(-cap, Math.min(cap, vx))
+        vy = Math.max(-cap, Math.min(cap, vy))
+
+        if(style === "spin"){
+          const rot = (parseFloat(el.dataset.rot) || 0) + 14*sp
+          el.dataset.rot = rot
+          el.style.transform = `rotate(${rot}deg)`
+        }else{
+          el.style.transform = vx < 0 ? "scaleX(-1)" : "scaleX(1)"     // face where it goes
+        }
+      }
+
+      else if(animal === "🐌"){
+
+        vx += (Math.random()*0.4 - 0.2)
+        vy += (Math.random()*0.4 - 0.2)
+
+        vx = Math.max(-1.5, Math.min(1.5, vx))
+        vy = Math.max(-1.5, Math.min(1.5, vy))
+
+        el.style.transition = "0.6s ease-in-out"
+
+        /* 👉 flip LEFT/RIGHT */
+        el.style.transform = vx < 0
+          ? "scaleX(-1)"
+          : "scaleX(1)"
+      }
+
+      /* ===================================================== */
+      /* 🐛 WORM — PULSE CRAWL */
+      /* ===================================================== */
+
+      else if(animal === "🐛"){
+
+        vx += (Math.random()*0.5 - 0.25)
+        vy += (Math.random()*0.5 - 0.25)
+
+        vx = Math.max(-2, Math.min(2, vx))
+        vy = Math.max(-2, Math.min(2, vy))
+
+        el.style.transition = "0.3s ease-in-out"
+
+        /* 🐛 squish-stretch feel */
+        const pulse = Math.sin(Date.now()/150) * 0.15
+
+        el.style.transform = `
+          scaleX(${vx < 0 ? -1 : 1})
+          scaleY(${1 + pulse})
+        `
+      }
+
+      /* ===================================================== */
+      /* 🐞 BEETLE — STEP + ROTATE */
+      /* ===================================================== */
+
+      else if(animal === "🐞"){
+
+        vx += (Math.random()*0.8 - 0.4)
+        vy += (Math.random()*0.8 - 0.4)
+
+        if(Math.random() < 0.05){
+          vy -= 4   // hop
+        }
+
+        vx = Math.max(-3, Math.min(3, vx))
+        vy = Math.max(-3, Math.min(3, vy))
+
+        el.style.transition = "0.3s ease-out"
+
+        /* 🔄 rotate to direction */
+        const angle = Math.atan2(vy, vx) * (180/Math.PI)
+        el.style.transform = `rotate(${angle}deg)`
+      }
+
+      /* ===================================================== */
+      /* 🦋 BUTTERFLY — FLOAT + TURN */
+      /* ===================================================== */
+
+      else if(animal === "🦋"){
+
+        vx += Math.sin(Date.now()/800) * 0.2
+        vy += Math.cos(Date.now()/900) * 0.2
+
+        vx = Math.max(-3, Math.min(3, vx))
+        vy = Math.max(-3, Math.min(3, vy))
+
+        el.style.transition = "0.5s ease-in-out"
+
+        const angle = Math.atan2(vy, vx) * (180/Math.PI)
+        el.style.transform = `rotate(${angle}deg)`
+      }
+
+      /* ===================================================== */
+      /* 🐝 BEE — FAST + SHARP TURN */
+      /* ===================================================== */
+
+      else if(animal === "🐝"){
+
+        vx += (Math.random()*1 - 0.5)
+        vy += (Math.random()*1 - 0.5)
+
+        vx = Math.max(-6, Math.min(6, vx))
+        vy = Math.max(-6, Math.min(6, vy))
+
+        el.style.transition = "0.15s linear"
+
+        const angle = Math.atan2(vy, vx) * (180/Math.PI)
+        el.style.transform = `rotate(${angle}deg)`
+      }
+
       /* 🐬 DOLPHIN — FAST CURVED SWIM */
 
-      if(animal === "🐬"){
+      else if(animal === "🐬"){
 
         vx += Math.sin(Date.now()/400) * 0.6
         vy += Math.cos(Date.now()/500) * 0.6
@@ -1041,10 +1391,19 @@ function startBubbleTrails(){
           if(!el.isConnected || el.dataset.caught === "true") return
 
           const b = document.createElement("div")
-          b.className = "swim-bubble"
-          const size = 9 + Math.random()*12
-          b.style.width = size + "px"
-          b.style.height = size + "px"
+          if(trailGlyphs.length){
+            /* ✨ themed sparkle trail */
+            b.className = "swim-bubble star-trail"
+            b.textContent = trailGlyphs[Math.floor(Math.random()*trailGlyphs.length)]
+            b.style.fontSize = (12 + Math.random()*12) + "px"
+            b.style.setProperty("--b", bubbleBlues[Math.floor(Math.random()*bubbleBlues.length)])
+          }else{
+            /* 🫧 the original Sea Blast bubbles */
+            b.className = "swim-bubble"
+            const size = 9 + Math.random()*12
+            b.style.width = size + "px"
+            b.style.height = size + "px"
+          }
           b.style.left = `calc(${el.style.left} + ${(Math.random()*30 - 15)}px)`
           b.style.top  = `calc(${el.style.top} - 30px)`
           b.style.setProperty("--rise", -(60 + Math.random()*80) + "px")
@@ -1111,14 +1470,20 @@ function pickCreature(el){
   isBusy = true
   gameArea.classList.add("busy")
 
-  /* 🎲 the scoring colour has a 25% chance (1 in 4);
-        the other 4 colours share the other 75% equally */
-  if(Math.random() < TARGET_CHANCE){
-    el.dataset.secret = targetShape
-  }else{
-    const others = SHAPES.filter(x => x !== targetShape)
-    el.dataset.secret = others[Math.floor(Math.random()*others.length)]
-  }
+  /* 🎲 the scoring colour has a TARGET_CHANCE (about 1 in 3);
+        the other 4 colours share the rest equally.
+        🍀 PITY: after PITY_MISSES misses in a row, this team's catch is a guaranteed heart */
+  /* 🎲 the result was decided when the round started (see rollPlan) — the moderator may have
+        changed it with GET IT / MISS. Pity counter: a heart resets it, a natural miss adds 1,
+        a forced miss leaves it as it was. */
+  const teamKey = currentTeam === "dog" ? "dog" : "tiger"
+  if(!plannedNatural) rollPlan()
+
+  const shape = currentPlan()
+  el.dataset.secret = shape
+
+  if(shape === targetShape)  missStreak[teamKey] = 0
+  else if(!forceMiss)        missStreak[teamKey]++
 
   /* 🛑 this one stops swimming — the others keep swimming */
   el.dataset.caught = "true"
@@ -1228,7 +1593,7 @@ function showStage(original){
       ], { duration:1100, easing:"ease-in-out", fill:"forwards" })
     }, 2850)
 
-    /* 🫧 then 3 spurts of big bubbles */
+    /* 🌈 then 3 spurts of big rainbow sparks */
     setTimeout(()=> bigBubbleBurst(big), 4000)
     setTimeout(()=> bigBubbleBurst(big), 4380)
     setTimeout(()=> bigBubbleBurst(big), 4760)
@@ -1254,8 +1619,8 @@ function randomShape(){
   return SHAPES[Math.floor(Math.random()*SHAPES.length)]
 }
 
-/* builds the strip and returns the index of the "near miss" shape
-   (the one it pretends to stop on before sliding to the real one) */
+/* builds the strip and returns the index of the final (real) shape.
+   No more "almost got it" teasing: the reel just spins and slows smoothly onto the real result. */
 function buildReel(finalShape){
 
   const list = []
@@ -1268,29 +1633,21 @@ function buildReel(finalShape){
     prev = sh
   }
 
-  /* 😮 near miss — often teases the scoring shape! */
-  let near
-  if(finalShape !== targetShape && Math.random() < 0.5){
-    near = targetShape
-  }else{
-    do{ near = randomShape() }while(near === finalShape)
+  /* the shape just before the result must be different, so the stop never looks like a repeat */
+  if(list[list.length-1] === finalShape){
+    list[list.length-1] = SHAPES.find(x => x !== finalShape && x !== list[list.length-2]) || list[list.length-1]
   }
 
-  if(list[list.length-1] === near){
-    list[list.length-1] = SHAPES.find(x => x !== near && x !== finalShape && x !== list[list.length-2]) || near
-  }
-
-  list.push(near)
   list.push(finalShape)
 
-  /* one extra below, so the bounce never shows empty space */
+  /* one extra below, so there is never empty space under the last shape */
   let after
   do{ after = randomShape() }while(after === finalShape)
   list.push(after)
 
   reelStrip.innerHTML = list.map(shapeHTML).join("")
 
-  return REEL_SPINS   // index of the near-miss shape
+  return REEL_SPINS   // index of the final shape
 }
 
 function startRoll(original, stage, big){
@@ -1298,27 +1655,19 @@ function startRoll(original, stage, big){
   const result = original.dataset.secret
 
   reelStrip.getAnimations().forEach(a=>a.cancel())
-  rollBox.className = "roll-box rolling fast " + currentTeam
+  rollBox.className = "roll-box rolling " + currentTeam
 
-  const nearIdx = buildReel(result)
+  const finalIdx = buildReel(result)
   const h = reelStrip.firstElementChild.offsetHeight
-  const y = i => `translateY(${-i*h}px)`
 
-  /* 🎵 fast fast fast → slows down → stops on one...
-         → hesitates → SLIDES to the real one */
+  /* 🎵 one smooth move: starts fast, then slows down gently and settles on the real shape
+        (single curve = no sudden speed changes, no hesitation, no overshoot) */
   const anim = reelStrip.animate([
-    { transform:y(0),                    easing:"linear",                       offset:0     },
-    { transform:y(nearIdx - 10),         easing:"cubic-bezier(.2,.6,.35,1)",    offset:0.299 },
-    { transform:y(nearIdx),              easing:"ease-in-out",                  offset:0.636 },
-    { transform:y(nearIdx + 0.22),       easing:"ease-in-out",                  offset:0.738 },
-    { transform:y(nearIdx + 0.04),       easing:"cubic-bezier(.34,1.5,.64,1)",  offset:0.804 },
-    { transform:y(nearIdx + 1),                                                 offset:1     }
-  ], { duration:4600, fill:"forwards" })
+    { transform:`translateY(0px)` },
+    { transform:`translateY(${-finalIdx*h}px)` }
+  ], { duration:4000, easing:"cubic-bezier(.22,.61,.36,1)", fill:"forwards" })
 
-  setTimeout(()=> rollBox.classList.remove("fast"), 1500)
-  setTimeout(()=> rollBox.classList.add("tease"), 2900)
-
-  anim.finished.then(()=> landRoll(original, stage, big, result))
+  anim.finished.then(()=> landRoll(original, stage, big, result)).catch(()=>{})   // cancelled roll = nothing to do
 }
 
 
@@ -1326,7 +1675,21 @@ function startRoll(original, stage, big){
 /* 🎉 BURST EFFECTS */
 /* ===================================================== */
 
-const dotColors = ["#ff2e2e","#ff8c00","#ffd400","#22cc44","#1e90ff","#9b30ff","#ff2fa8"]
+let dotColors = ["#ff2e2e","#ff8c00","#ffd400","#22cc44","#1e90ff","#9b30ff","#ff2fa8"]
+
+/* 🛡️ EFFECT BUDGET — never let too many animated sparks / confetti pieces
+      exist at the same time (this is what made tablets run out of memory,
+      crash and reload the page right after a winning celebration) */
+let fxLive = 0
+const FX_MAX = 160
+
+function addFx(el, ms){
+  if(fxLive >= FX_MAX) return false
+  fxLive++
+  document.body.appendChild(el)
+  setTimeout(()=>{ el.remove(); fxLive = Math.max(0, fxLive - 1) }, ms)
+  return true
+}
 
 /* colourful dots (or emojis) bursting out of an element */
 function burstFrom(el, count, emojis){
@@ -1362,13 +1725,13 @@ function burstFrom(el, count, emojis){
     const dur = 0.7 + Math.random()*0.7
     d.style.animationDuration = dur + "s"
 
-    document.body.appendChild(d)
-    setTimeout(()=>d.remove(), dur*1000 + 50)
+    addFx(d, dur*1000 + 50)
   }
 }
 
 /* 🫧 bubble fireworks — sparkly blue bubbles popping out close around the box */
-const bubbleBlues = ["79,195,255","47,168,255","0,224,255","130,220,255","30,144,255","120,180,255"]
+/* 🌈 rainbow spark colours (replaces the old blue bubbles) */
+let bubbleBlues = ["255,70,70","255,150,40","255,220,40","80,220,90","60,160,255","150,90,255","255,90,200"]
 
 function fireworksFrom(el, bursts){
 
@@ -1387,10 +1750,9 @@ function fireworksFrom(el, bursts){
       flash.className = "fw-flash"
       flash.style.left = ox + "px"
       flash.style.top  = oy + "px"
-      document.body.appendChild(flash)
-      setTimeout(()=>flash.remove(), 500)
+      addFx(flash, 500)
 
-      const count = 70
+      const count = 30
 
       for(let i = 0; i < count; i++){
         const d = document.createElement("div")
@@ -1408,27 +1770,34 @@ function fireworksFrom(el, bursts){
         d.style.setProperty("--y", Math.sin(angle)*dist + "px")
 
         const dur = 1.0 + Math.random()*0.6
-        d.style.animationDuration = `${dur}s, ${0.2 + Math.random()*0.2}s`
-        document.body.appendChild(d)
-        setTimeout(()=>d.remove(), dur*1000 + 50)
+        d.style.animationDuration = `${dur}s`
+        addFx(d, dur*1000 + 50)
       }
 
     }, b * 380)
   }
 }
 
-/* 🫧 BIG bubbles bursting out of the caught creature */
+/* 🫧 BIG bubbles (Sea Blast) or ✨ sparks (other themes) bursting out of the caught creature */
 function bigBubbleBurst(el){
 
   const r = el.getBoundingClientRect()
   const cx = r.left + r.width/2
   const cy = r.top + r.height/2
-  const count = 22
+  const seaLook = currentGameTheme.look === "sea"
+  const count = seaLook ? 22 : 16
 
   for(let i = 0; i < count; i++){
     const b = document.createElement("div")
-    b.className = "big-bubble"
-    const size = 40 + Math.random()*70
+    let size
+    if(seaLook){
+      b.className = "big-bubble"
+      size = 40 + Math.random()*70
+    }else{
+      b.className = "rainbow-spark"
+      b.style.setProperty("--b", bubbleBlues[Math.floor(Math.random()*bubbleBlues.length)])
+      size = 30 + Math.random()*50
+    }
     b.style.width = size + "px"
     b.style.height = size + "px"
     b.style.left = cx + "px"
@@ -1442,8 +1811,7 @@ function bigBubbleBurst(el){
     const dur = 0.9 + Math.random()*0.5
     b.style.animationDuration = dur + "s"
     b.style.animationDelay = (Math.random()*0.15) + "s"
-    document.body.appendChild(b)
-    setTimeout(()=>b.remove(), (dur + 0.2)*1000)
+    addFx(b, (dur + 0.2)*1000)
   }
 
   /* 💥 white pop flash */
@@ -1451,8 +1819,7 @@ function bigBubbleBurst(el){
   flash.className = "fw-flash"
   flash.style.left = cx + "px"
   flash.style.top  = cy + "px"
-  document.body.appendChild(flash)
-  setTimeout(()=>flash.remove(), 500)
+  addFx(flash, 500)
 }
 
 /* ✨ spinning golden rays behind the digit box */
@@ -1476,8 +1843,9 @@ function landRoll(original, stage, big, result){
 
   const isWin = result === targetShape
   const team = currentTeam          // 🔒 the team that scores = the team that picked
+  const token = gameToken           // 🔒 if a new game starts meanwhile, stop quietly
 
-  rollBox.classList.remove("rolling","fast","tease")
+  rollBox.classList.remove("rolling")
   rollBox.classList.add("landed")
 
   /* 🎉 the final shape pops out BIG over the caught creature */
@@ -1494,15 +1862,26 @@ function landRoll(original, stage, big, result){
     big.classList.add("gold")
 
     fireworksFrom(rollBox, 4)
-    showRays(rollBox, 3600)
-    burstFrom(rollBox, 24, [targetShape,"⭐","✨"])
-    setTimeout(()=> burstFrom(pop, 26, [targetShape,"🌟","✨"]), 500)
+    showRays(rollBox, 5600)
+    burstFrom(rollBox, 24, fxEmojis())
+    setTimeout(()=> burstFrom(pop, 26, fxEmojis()), 500)
+
+    /* 🎊 the celebration now lasts 2 seconds longer: more waves of fireworks + bursts */
+    ;[
+      [2200, ()=> fireworksFrom(rollBox, 3)],
+      [2900, ()=> burstFrom(rollBox, 20, fxEmojis())],
+      [3600, ()=> burstFrom(pop, 20, fxEmojis())],
+      [4000, ()=> fireworksFrom(rollBox, 2)]
+    ].forEach(([ms, fn])=> setTimeout(()=>{ if(token === gameToken) fn() }, ms))
 
     startConfetti()
-    setTimeout(stopConfetti, 3000)
+    setTimeout(stopConfetti, 5000)
 
     /* ✈️ a copy of the shape flies into the team's score slot */
-    setTimeout(()=> flyToSlot(pop.querySelector(".shape-big"), team, ()=> addPoint(team)), 2300)
+    setTimeout(()=>{
+      if(token !== gameToken) return
+      flyToSlot(pop.querySelector(".shape-big"), team, ()=>{ if(token === gameToken) addPoint(team) })
+    }, 4300)
 
   }else{
 
@@ -1517,10 +1896,11 @@ function landRoll(original, stage, big, result){
       stage.remove()
       original.remove()
     }, 500)
-  }, isWin ? 3300 : 2200)
+  }, isWin ? 5300 : 2200)
 
   /* ➡️ next turn (or the win!) */
   setTimeout(()=>{
+    if(token !== gameToken) return
     if(dogScore >= WIN_COUNT || tigerScore >= WIN_COUNT){
       resetRollBox()
       isBusy = false
@@ -1528,7 +1908,7 @@ function landRoll(original, stage, big, result){
     }else{
       endTurn()
     }
-  }, isWin ? 4400 : 2900)
+  }, isWin ? 7300 : 2900)
 }
 
 
@@ -1536,6 +1916,7 @@ function landRoll(original, stage, big, result){
 function flyToSlot(fromEl, team, done){
 
   const slot = nextSlot(team)
+  if(!slot){ done(); return }
   const a = fromEl.getBoundingClientRect()
   const b = slot.getBoundingClientRect()
 
@@ -1577,7 +1958,7 @@ function endTurn(){
   isBusy = false
   gameArea.classList.remove("busy")
 
-  /* 🌊 all caught? refill the sea and keep playing */
+  /* 🌊 all caught? refill the board with creatures and keep playing */
   if(aliveCreatures().length === 0){
     generateGrid()
   }
@@ -1587,7 +1968,10 @@ function endTurn(){
 
 function returnToPhonics(){
 
+  setForceHeart(false)     // 🟩 "GET IT" only lasts for one round
+  setForceMiss(false)      // 🟩 "MISS" only lasts for one round
   switchTurn()
+  rollPlan()               // 👁 decide this round's result (PEEK shows it)
   lockField()
 
   isBoardLocked = false
@@ -1608,7 +1992,10 @@ function returnToPhonics(){
 
 endGameBtn.onclick = ()=>{
 
-  if(isBusy || gameOver) return
+  /* game already finished → this button starts a fresh game */
+  if(gameOver){ newGame(); return }
+
+  if(isBusy) return
 
   if(!confirm("End the game now and see who wins?")) return
 
@@ -1624,6 +2011,8 @@ function finishGame(){
 
   gameOver = true
   gameUnlocked = false
+  endGameBtn.innerHTML = "NEW<br>GAME"
+  endGameBtn.title = "Start a new game"
   /* keep the field bright so the winner popup isn't faded */
   gameArea.classList.remove("locked")
   gameArea.classList.add("busy")
@@ -1689,12 +2078,38 @@ function showWinnerPopup(result){
 
   startConfetti()
 
-  setTimeout(()=>{
-    popup.remove()
-    stopConfetti()
-    newGame()
-  }, 6000)
+  /* 🏆 the popup STAYS (confetti + animations keep going) until the moderator
+        clicks outside it / presses Close / starts a new game — no automatic restart */
+  const btns = document.createElement("div")
+  btns.className = "result-btns"
+
+  const againBtn = document.createElement("button")
+  againBtn.className = "result-btn again"
+  againBtn.textContent = "🔄 New Game"
+  againBtn.onclick = ()=> newGame()
+
+  const closeBtn = document.createElement("button")
+  closeBtn.className = "result-btn close"
+  closeBtn.textContent = "✖ Close"
+  closeBtn.onclick = ()=> closeWinnerPopup()
+
+  btns.appendChild(againBtn)
+  btns.appendChild(closeBtn)
+  box.appendChild(btns)
+
+  /* click anywhere outside the white box = close the popup */
+  popup.addEventListener("click", e=>{ if(e.target === popup) closeWinnerPopup() })
 }
+
+/* ✖ close the winner popup (the game stays finished — press NEW GAME or change a setting to play again) */
+function closeWinnerPopup(){
+  document.querySelectorAll(".result-popup").forEach(p => p.remove())
+  stopConfetti()
+}
+
+document.addEventListener("keydown", e=>{
+  if(e.key === "Escape") closeWinnerPopup()
+})
 
 
 /* ===================================================== */
@@ -1705,7 +2120,7 @@ let confettiInterval = null
 let burstLoop = null
 let confettiActive = false
 
-const confettiColors = ["#ff3b3b","#2f80ff","#ffd84d","#3ecf5b","#ff8c00","#ff66cc"]
+let confettiColors = ["#ff3b3b","#2f80ff","#ffd84d","#3ecf5b","#ff8c00","#ff66cc"]
 
 function startConfetti(){
 
@@ -1716,19 +2131,25 @@ function startConfetti(){
   /* 🌧 RAIN */
   confettiInterval = setInterval(()=>{
 
-    for(let i=0;i<30;i++){
+    for(let i=0;i<9;i++){
 
       const c = document.createElement("div")
       c.className = "confetti"
 
-      c.style.background = confettiColors[Math.floor(Math.random()*confettiColors.length)]
-
       c.style.left = Math.random()*100 + "vw"
       c.style.top = "-20px"
 
-      const size = Math.random()*12 + 6
-      c.style.width = size + "px"
-      c.style.height = size + "px"
+      if(rainEmoji.length && Math.random() < 0.22){
+        /* 🍂 a themed emoji falls with the confetti */
+        c.className = "confetti emoji"
+        c.textContent = rainEmoji[Math.floor(Math.random()*rainEmoji.length)]
+        c.style.fontSize = (18 + Math.random()*16) + "px"
+      }else{
+        c.style.background = confettiColors[Math.floor(Math.random()*confettiColors.length)]
+        const size = Math.random()*12 + 6
+        c.style.width = size + "px"
+        c.style.height = size + "px"
+      }
 
       const duration = Math.random()*0.8 + 0.8
       c.style.animationDuration = duration + "s"
@@ -1736,12 +2157,10 @@ function startConfetti(){
       const drift = (Math.random() - 0.5) * 200
       c.style.setProperty("--drift", drift + "px")
 
-      document.body.appendChild(c)
-
-      setTimeout(()=>c.remove(), duration*1000)
+      addFx(c, duration*1000)
     }
 
-  }, 90)
+  }, 110)
 
   /* 💥 BURST LOOP */
   burstLoop = setInterval(burstConfetti, 600)
@@ -1762,7 +2181,7 @@ function burstConfetti(){
   const centerX = window.innerWidth / 2
   const centerY = window.innerHeight / 2
 
-  for(let i=0;i<80;i++){
+  for(let i=0;i<36;i++){
 
     const c = document.createElement("div")
     c.className = "confetti burst"
@@ -1785,9 +2204,7 @@ function burstConfetti(){
     const duration = Math.random()*0.6 + 0.8
     c.style.animationDuration = duration + "s"
 
-    document.body.appendChild(c)
-
-    setTimeout(()=>c.remove(), duration*1000)
+    addFx(c, duration*1000)
   }
 }
 
@@ -1804,10 +2221,18 @@ function onThemeChange(){
     return
   }
 
-  currentTheme = themeSelector.value
-  currentColor = colorSelector.value
+  if(themeSelector.value !== currentTheme){
+    /* new theme: keep the same colour if it exists there (hearts/circles/squares),
+       otherwise start with the first item of the new theme */
+    currentTheme = themeSelector.value
+    const items = themeItems(currentTheme)
+    currentColor = items.some(i => i.key === colorSelector.value) ? colorSelector.value : items[0].key
+  }else{
+    currentColor = colorSelector.value
+  }
   applyTheme()
   fillColorOptions()
+  try{ localStorage.setItem("seablast_theme", currentTheme + "|" + currentColor) }catch(e){}
 
   themeSelector.blur()
   colorSelector.blur()
@@ -1816,13 +2241,37 @@ function onThemeChange(){
 
 /* colour dropdown shows the colours in the chosen shape */
 function fillColorOptions(){
-  colorSelector.innerHTML = COLOR_KEYS.map(k =>
-    `<option value="${k}"${k === currentColor ? " selected" : ""}>${THEME_EMOJI[currentTheme][k]} ${COLOR_NAMES[k]}</option>`
+  colorSelector.innerHTML = themeItems(currentTheme).map(i =>
+    `<option value="${i.key}"${i.key === currentColor ? " selected" : ""}>${i.emoji} ${i.label}</option>`
   ).join("")
+}
+
+/* 🟩 GET IT — press to arm / press again to cancel (ignored while a catch is already happening) */
+getItBtn.onclick = ()=>{
+  if(isBusy || gameOver) return
+  setForceHeart(!forceHeart)
+  if(forceHeart) setForceMiss(false)      // GET IT and MISS can't both be on
+  getItBtn.blur()
+}
+
+/* 👁 PEEK — show / hide this round's result */
+peekBtn.onclick = ()=>{
+  peekOpen = !peekOpen
+  refreshPeek()
+  peekBtn.blur()
+}
+
+/* 🟩 MISS — press to arm / press again to cancel (same rules as GET IT) */
+missBtn.onclick = ()=>{
+  if(isBusy || gameOver) return
+  setForceMiss(!forceMiss)
+  if(forceMiss) setForceHeart(false)
+  missBtn.blur()
 }
 
 themeSelector.onchange = onThemeChange
 colorSelector.onchange = onThemeChange
+themeSelector.value = currentTheme
 fillColorOptions()
 
 
@@ -1832,9 +2281,21 @@ fillColorOptions()
 
 function newGame(){
 
+  gameToken++
+  missStreak = { dog:0, tiger:0 }
+  setForceHeart(false)
+  setForceMiss(false)
+  applyTheme()             // re-pick the 4 other items on the spinning box
+  clearTimeout(popupTimer)
+  popupTimer = null
+  document.querySelectorAll(".result-popup").forEach(p => p.remove())
+  stopConfetti()
+
   gameOver = false
   isBusy = false
   gameArea.classList.remove("busy")
+  endGameBtn.innerHTML = "END<br>GAME"
+  endGameBtn.title = "End the game now"
 
   dogScore = 0
   tigerScore = 0
@@ -1842,6 +2303,7 @@ function newGame(){
 
   currentTeam = "dog"
   updateTeamUI()
+  rollPlan()               // 👁 decide this round's result (PEEK shows it)
 
   resetRollBox()
   generateGrid()
@@ -1853,6 +2315,371 @@ function newGame(){
   updateInstruction()
 }
 
+
+/* ===================================================== */
+/* 🎨 GAME THEMES — 20 looks (creatures, tiles, celebrations, effects) */
+/* ===================================================== */
+
+/* Each theme has:
+     bugs   = the 5 things MOVING on the board [emoji, name, move style, speed]  (animals, people or vehicles that can move; never the same as a scoring item, 🐶🐯 or the Sea Blast creatures)
+     tile   = tile background design { kind, a, b, c?, light? }
+     page   = soft page colour behind everything
+     fx     = celebration look { confetti colours, sparks (r,g,b), burst emojis, rain emojis, shape, ray, glitter }
+     amb    = floating background effect { glyphs, mode: fall|rise|twinkle|drift, count, color }
+     move   = how the creatures move: bounce|sway|pulse|hop|float|wobble
+     trail  = little glyphs the creatures leave behind (empty = the original Sea Blast bubbles)                                              */
+const GAME_THEMES = [
+
+  /* 🌊 the default Sea Blast look — untouched */
+  { id:"sea", icon:"🌊", name:"Sea Blast", noun:"sea creature", look:"sea",
+    bugs:[["🐬","dolphin"],["🐠","fish"],["🐙","octopus"],["🐡","blowfish"],["🦑","squid"]],
+    tile:{ kind:"default" }, page:"#e9f6ff", move:"none", trail:[],
+    fx:{ confetti:["#ff3b3b","#2f80ff","#ffd84d","#3ecf5b","#ff8c00","#ff66cc"],
+         dots:["#ff2e2e","#ff8c00","#ffd400","#22cc44","#1e90ff","#9b30ff","#ff2fa8"],
+         sparks:["79,195,255","47,168,255","0,224,255","130,220,255","30,144,255","120,180,255"],
+         burst:["⭐","✨","🌟"], rain:[], shape:"square", ray:"255,215,0" } },
+
+  { id:"garden", icon:"🌿", name:"Garden Bugs", noun:"garden bug",
+    bugs:[["🦋","butterfly","float",1.2],["🐌","snail","glide",0.4],["🐛","caterpillar","march",0.5],["🐝","bee","zig",1.6],["🐞","ladybug","wander",0.9]],
+    tile:{ kind:"polka", a:"#c5e1a5", b:"#aed581", r:"50%", light:true }, page:"#f4fbe9", move:"none", trail:["❀","·"],
+    fx:{ confetti:["#7cb342","#fdd835","#ec407a","#ffffff","#26a69a","#ff7043"],
+         sparks:["124,179,66","253,216,53","236,64,122","255,255,255","38,166,154","255,112,67","174,213,129"],
+         burst:["🌼","✨","🍀"], rain:["🌼","🍀"], shape:"circle", ray:"174,213,129" },
+    amb:{ glyphs:["⋆","·"], mode:"drift", count:6, color:"#fffde7" } },
+
+  { id:"dino", icon:"🦖", name:"Dinosaur Land", noun:"dino",
+    bugs:[["🦖","T-rex","march",0.9],["🦕","long-neck dino","glide",0.6],["🐊","crocodile","dash",1.4],["🦎","lizard","zig",1.5],["🐲","baby dragon","wander",1.0]],
+    tile:{ kind:"zigzag", a:"#a1887f", b:"#8d6e63", r:"6px" }, page:"#f1ebe6", move:"none", trail:["🐾","·"],
+    fx:{ confetti:["#8bc34a","#cddc39","#ff9800","#795548","#4caf50","#ffeb3b"],
+         sparks:["139,195,74","205,220,57","255,152,0","76,175,80","255,235,59","121,85,72","255,193,7"],
+         burst:["🌿","🦴","✨"], rain:["🌿","🍃"], shape:"triangle", ray:"205,220,57" },
+    amb:{ glyphs:["·","∙"], mode:"fall", count:7, color:"#d7ccc8" } },
+
+  { id:"space", icon:"🚀", name:"Outer Space", noun:"space visitor",
+    bugs:[["👽","alien","float",0.8],["👾","space monster","zig",1.3],["🛸","UFO","dash",1.6],["🛰️","satellite","orbit",0.8],["☄️","comet","dash",2.0]],
+    tile:{ kind:"stars", a:"#1a1446", b:"#ffd54f", c:"#3d2c8d", r:"50%" }, page:"#ebe6ff", move:"none", trail:["✦","✧","·"],
+    fx:{ confetti:["#ffd54f","#b388ff","#82b1ff","#ff80ab","#ffffff","#84ffff"],
+         sparks:["255,213,79","179,136,255","130,177,255","255,128,171","255,255,255","132,255,255","255,235,59"],
+         burst:["🌠","💫","✨"], rain:["💫","✨"], shape:"star", ray:"255,213,79" },
+    amb:{ glyphs:["✦","✧","·"], mode:"twinkle", count:10, color:"#ffffff" } },
+
+  { id:"winter", icon:"❄️", name:"Winter Snow", noun:"winter friend",
+    bugs:[["🦌","deer","march",1.0],["🐻","bear","wander",0.7],["🐺","wolf","dash",1.5],["⛷️","skier","glide",1.2],["🏂","snowboarder","zig",1.4]],
+    tile:{ kind:"vstripes", a:"#e3f2fd", b:"#bbdefb", r:"16px", light:true }, page:"#eaf4fb", move:"none", trail:["❅","·"],
+    fx:{ confetti:["#ffffff","#b3e5fc","#81d4fa","#e1f5fe","#90caf9","#ffffff"],
+         sparks:["179,229,252","129,212,250","255,255,255","144,202,249","200,230,255","180,200,255","255,255,255"],
+         burst:["❄️","✨","🧊"], rain:["❄️","❅"], shape:"ring", ray:"200,235,255" },
+    amb:{ glyphs:["❆"], mode:"fall", count:9, color:"#ffffff" } },
+
+  { id:"desert", icon:"🏜️", name:"Desert", noun:"desert creature",
+    bugs:[["🐪","camel","march",0.7],["🦂","scorpion","dash",1.3],["🐍","snake","zig",1.0],["🦅","eagle","orbit",1.0],["🐥","baby chick","hop",1.3]],
+    tile:{ kind:"bricks", a:"#e8c99b", b:"#d4a76a", r:"4px", light:true }, page:"#fff2dc", move:"none", trail:["·","⁎"],
+    fx:{ confetti:["#ffb74d","#ffd54f","#ff8a65","#a1887f","#ffe082","#ef6c00"],
+         sparks:["255,183,77","255,213,79","255,138,101","255,224,130","239,108,0","255,255,200","255,170,60"],
+         burst:["🌞","✨","🌵"], rain:["🌞","✨"], shape:"hex", ray:"255,200,80" },
+    amb:{ glyphs:["·","•"], mode:"drift", count:7, color:"#fff3c4" } },
+
+  { id:"flyers", icon:"🛫", name:"Planes & Ships", noun:"machine",
+    bugs:[["✈️","airplane","dash",1.8],["🛩️","small plane","zig",1.4],["🚁","helicopter","float",0.9],["🛫","jet taking off","dash",1.5],["🛳️","big ship","glide",0.4]],
+    tile:{ kind:"hstripes", a:"#cfd8dc", b:"#b0bec5", r:"6px", light:true }, page:"#e6f0f7", move:"none", trail:["💨","·"],
+    fx:{ confetti:["#ff5252","#42a5f5","#ffeb3b","#ffffff","#66bb6a","#ff9800"],
+         sparks:["255,82,82","66,165,245","255,235,59","255,255,255","102,187,106","255,152,0","144,202,249"],
+         burst:["✨","💨","🌟"], rain:["☁️","💨"], shape:"cross", ray:"100,181,246" },
+    amb:{ glyphs:["☁"], mode:"drift", count:4, color:"#ffffff" } },
+
+  { id:"spooky", icon:"👻", name:"Spooky Night", noun:"spooky friend",
+    bugs:[["👻","ghost","float",0.8],["🦇","bat","zig",1.6],["🕷️","spider","dash",1.3],["🧛","vampire","wander",0.9],["🧟","zombie","march",0.4]],
+    tile:{ kind:"tri", a:"#2a1a3f", b:"#ff9800", r:"4px" }, page:"#f1e6ff", move:"none", trail:["✦","•"],
+    fx:{ confetti:["#ff9800","#7c4dff","#4caf50","#ffb300","#ff5722","#e040fb"],
+         sparks:["255,152,0","124,77,255","76,175,80","255,179,0","255,87,34","224,64,251","255,214,0"],
+         burst:["🌙","✨","🎃"], rain:["🌙","🎃"], shape:"diamond", ray:"255,152,0" },
+    amb:{ glyphs:["✧","·"], mode:"twinkle", count:8, color:"#ffcc80" } },
+
+  { id:"pets", icon:"🐱", name:"Pets", noun:"pet",
+    bugs:[["🐱","cat","zig",1.2],["🐹","hamster","hop",1.3],["🐭","mouse","dash",1.7],["🐦","bird","hop",1.0],["🐰","rabbit","hop",1.5]],
+    tile:{ kind:"rings", a:"#ffe0b2", b:"#ffb74d", r:"28px", light:true }, page:"#fff6ea", move:"none", trail:["♡","✦"],
+    fx:{ confetti:["#ff8a65","#ffd54f","#ba68c8","#4dd0e1","#f06292","#ffffff"],
+         sparks:["255,138,101","255,213,79","186,104,200","77,208,225","240,98,146","255,255,255","255,183,77"],
+         burst:["🐾","✨","🦴"], rain:["🐾","✨"], shape:"ring", ray:"255,183,77" },
+    amb:{ glyphs:["♡","·"], mode:"twinkle", count:7, color:"#ffcdd2" } },
+
+  { id:"city", icon:"🚒", name:"Busy City", noun:"vehicle",
+    bugs:[["🚒","fire truck","march",0.9],["🚕","taxi","zig",1.3],["🚌","bus","march",0.6],["🚓","police car","dash",1.6],["🚑","ambulance","dash",1.4]],
+    tile:{ kind:"grid", a:"#455a64", b:"#ffd54f", r:"0px" }, page:"#e8eef2", move:"none", trail:["·","✦"],
+    fx:{ confetti:["#ffd54f","#455a64","#ffffff","#29b6f6","#ef5350","#66bb6a"],
+         sparks:["255,213,79","69,90,100","255,255,255","41,182,246","239,83,80","102,187,106","144,164,174"],
+         burst:["🚦","✨","🌟"], rain:["🚦","✨"], shape:"diamond", ray:"255,213,79" } },
+
+  { id:"sky", icon:"☁️", name:"Up in the Sky", noun:"sky friend",
+    bugs:[["🕊️","dove","float",1.0],["🦢","swan","glide",0.7],["🧚","fairy","zig",1.3],["🧞","genie","float",0.6],["🧙","wizard","wander",0.9]],
+    tile:{ kind:"grad", a:"#81d4fa", b:"#e1f5fe", r:"26px", light:true }, page:"#e1f5fe", move:"none", trail:["·","✧"],
+    fx:{ confetti:["#ffffff","#4fc3f7","#ffd54f","#ff8a65","#ce93d8","#aed581"],
+         sparks:["255,255,255","79,195,247","255,213,79","255,138,101","206,147,216","174,213,129","129,212,250"],
+         burst:["☁️","✨","🌈"], rain:["☁️","🌈"], shape:"ring", ray:"225,245,254" },
+    amb:{ glyphs:["☁"], mode:"drift", count:4, color:"#ffffff" } },
+
+  { id:"beach", icon:"🏖️", name:"Beach Day", noun:"beach friend",
+    bugs:[["🦩","flamingo","march",0.7],["🦞","lobster","dash",1.2],["🏄","surfer","glide",1.1],["🏊","swimmer","zig",0.9],["🐳","whale","float",0.5]],
+    tile:{ kind:"polka", a:"#ffe9b8", b:"#4dd0e1", r:"14px", light:true }, page:"#fff8e6", move:"none", trail:["○","✦"],
+    fx:{ confetti:["#26c6da","#ffca28","#ff7043","#ffffff","#ef5350","#66bb6a"],
+         sparks:["38,198,218","255,202,40","255,112,67","255,255,255","239,83,80","102,187,106","77,208,225"],
+         burst:["🌊","🌞","✨"], rain:["🌞","🌊"], shape:"petal", ray:"255,224,130" },
+    amb:{ glyphs:["○","◦"], mode:"rise", count:7, color:"#ffffff" } },
+
+  { id:"forest", icon:"🌲", name:"Forest", noun:"forest friend",
+    bugs:[["🦉","owl","float",0.8],["🐿️","squirrel","dash",1.8],["🦔","hedgehog","march",0.4],["🦝","raccoon","wander",0.9],["🐗","boar","dash",1.3]],
+    tile:{ kind:"rings", a:"#2e5d34", b:"#4f8a56", r:"30px" }, page:"#e9f5e6", move:"none", trail:["🐾","·"],
+    fx:{ confetti:["#66bb6a","#a5d6a7","#ffee58","#8d6e63","#ffa726","#c5e1a5"],
+         sparks:["102,187,106","165,214,167","255,238,88","141,110,99","255,167,38","197,225,165","120,200,120"],
+         burst:["🍃","✨","🍀"], rain:["🍃","🌿"], shape:"leaf", ray:"197,225,165" },
+    amb:{ glyphs:["🍃","🌿"], mode:"fall", count:7, color:"#c5e1a5" } },
+
+  { id:"farm", icon:"🚜", name:"Farm", noun:"farm animal",
+    bugs:[["🐄","cow","march",0.4],["🐖","pig","wander",0.8],["🐔","chicken","hop",1.2],["🐑","sheep","glide",0.6],["🐴","horse","dash",1.6]],
+    tile:{ kind:"vstripes", a:"#c0392b", b:"#a93226", r:"2px" }, page:"#fff1e6", move:"none", trail:["✦","•"],
+    fx:{ confetti:["#ffeb3b","#8bc34a","#ff7043","#ffffff","#8d6e63","#f06292"],
+         sparks:["255,235,59","139,195,74","255,112,67","255,255,255","141,110,99","240,98,146","255,193,7"],
+         burst:["🌻","✨","🥕"], rain:["🌻","🌽"], shape:"hex", ray:"255,235,59" } },
+
+  { id:"safari", icon:"🦓", name:"Safari", noun:"safari animal",
+    bugs:[["🦓","zebra","dash",1.5],["🦏","rhino","march",0.6],["🦛","hippo","glide",0.4],["🐆","leopard","dash",2.0],["🦘","kangaroo","hop",1.8]],
+    tile:{ kind:"zigzag", a:"#e6c27a", b:"#c8a050", r:"8px", light:true }, page:"#fff2d8", move:"none", trail:["🐾","✦"],
+    fx:{ confetti:["#ff9800","#795548","#ffc107","#4caf50","#212121","#fff59d"],
+         sparks:["255,152,0","121,85,72","255,193,7","76,175,80","255,245,157","255,112,67","200,160,80"],
+         burst:["🍃","🌞","✨"], rain:["🍃","🌞"], shape:"cross", ray:"255,213,79" },
+    amb:{ glyphs:["·","•"], mode:"drift", count:6, color:"#fff3c4" } },
+
+  { id:"sports", icon:"🏃", name:"Sports Day", noun:"athlete",
+    bugs:[["🏃","runner","dash",1.5],["🚴","cyclist","glide",1.4],["🤸","gymnast","hop",1.3],["🏇","jockey","dash",1.8],["🧗","climber","march",0.4]],
+    tile:{ kind:"hstripes", a:"#ff7043", b:"#ff8a65", r:"10px" }, page:"#fff0ea", move:"none", trail:["💨","·"],
+    fx:{ confetti:["#ff5252","#2196f3","#ffeb3b","#ffffff","#4caf50","#ff9800"],
+         sparks:["255,82,82","33,150,243","255,235,59","255,255,255","76,175,80","255,152,0","255,193,7"],
+         burst:["🎉","✨","📣"], rain:["🎉","✨"], shape:"hex", ray:"255,171,64" } },
+
+  { id:"harvest", icon:"🍁", name:"Autumn Harvest", noun:"harvest friend",
+    bugs:[["🦃","turkey","march",0.7],["🦆","duck","wander",0.9],["🚜","tractor","march",0.8],["🐂","ox","glide",0.6],["🐐","goat","hop",1.4]],
+    tile:{ kind:"polka", a:"#e6a15c", b:"#c9742c", r:"12px" }, page:"#fff1e0", move:"none", trail:["✦","•"],
+    fx:{ confetti:["#e65100","#ff8f00","#bf360c","#ffb300","#6d4c41","#d84315"],
+         sparks:["230,81,0","255,143,0","191,54,12","255,179,0","109,76,65","216,67,21","255,170,60"],
+         burst:["🍂","✨","🍁"], rain:["🍂","🍁"], shape:"petal", ray:"255,183,77" },
+    amb:{ glyphs:["🍃"], mode:"fall", count:7, color:"#ffcc80" } },
+
+  { id:"boats", icon:"⛵", name:"Boats & Ships", noun:"boat",
+    bugs:[["⛵","sailboat","glide",0.8],["🚢","ship","march",0.5],["🛶","canoe","zig",1.0],["🚤","speedboat","dash",1.8],["🛥️","motor boat","glide",1.1]],
+    tile:{ kind:"grad", a:"#1565c0", b:"#4fc3f7", r:"14px" }, page:"#e3f2fd", move:"none", trail:["○","✦"],
+    fx:{ confetti:["#ffd54f","#ef5350","#ffffff","#42a5f5","#1e88e5","#ffca28"],
+         sparks:["255,213,79","239,83,80","255,255,255","66,165,245","30,136,229","255,202,40","255,160,0"],
+         burst:["🌊","✨","⚓"], rain:["🌊","⚓"], shape:"ring", ray:"255,213,79" },
+    amb:{ glyphs:["○","◦"], mode:"rise", count:6, color:"#e3f2fd" } },
+
+  { id:"zoo", icon:"🦁", name:"Zoo", noun:"zoo animal",
+    bugs:[["🦁","lion","wander",0.9],["🐘","elephant","march",0.5],["🦒","giraffe","glide",0.6],["🐼","panda","wander",0.5],["🐵","monkey","hop",1.6]],
+    tile:{ kind:"tri", a:"#7cb342", b:"#fdd835", r:"12px", light:true }, page:"#f4fbe9", move:"none", trail:["🐾","✦"],
+    fx:{ confetti:["#ff9800","#8bc34a","#ffeb3b","#03a9f4","#f06292","#ffffff"],
+         sparks:["255,152,0","139,195,74","255,235,59","3,169,244","240,98,146","255,255,255","255,193,7"],
+         burst:["🌿","✨","🥜"], rain:["🍃","🌞"], shape:"petal", ray:"255,235,59" } },
+
+  { id:"jungle", icon:"🦜", name:"Jungle", noun:"jungle friend",
+    bugs:[["🦜","parrot","float",1.3],["🦥","sloth","glide",0.25],["🦧","orangutan","march",0.6],["🦚","peacock","wander",0.8],["🦍","gorilla","march",0.7]],
+    tile:{ kind:"zigzag", a:"#1f7a3e", b:"#2e9a52", r:"8px" }, page:"#e6f7ea", move:"none", trail:["🐾","✦"],
+    fx:{ confetti:["#43a047","#ffeb3b","#ff7043","#e91e63","#00bcd4","#ffffff"],
+         sparks:["67,160,71","255,235,59","255,112,67","233,30,99","0,188,212","255,255,255","139,195,74"],
+         burst:["🌴","🍃","✨"], rain:["🍃","🌺"], shape:"hex", ray:"139,195,74" },
+    amb:{ glyphs:["✦","•"], mode:"twinkle", count:8, color:"#ffffaa" } },
+
+  /* ---------------- 5 more animal mixes ---------------- */
+  { id:"birds", icon:"🦩", name:"Bird Watch", noun:"bird",
+    bugs:[["🦜","parrot","zig",1.4],["🦩","flamingo","march",0.6],["🦢","swan","glide",0.7],["🦉","owl","float",0.8],["🦅","eagle","orbit",1.1]],
+    tile:{ kind:"tri", a:"#4dd0e1", b:"#b2ebf2", r:"22px", light:true }, page:"#e0f7fa", move:"none", trail:["·","✦"],
+    fx:{ confetti:["#26c6da","#ff7043","#ffd54f","#ab47bc","#66bb6a","#ffffff"],
+         sparks:["38,198,218","255,112,67","255,213,79","171,71,188","102,187,106","255,255,255","128,222,234"],
+         burst:["✨","🌈","🍃"], rain:["🍃","✨"], shape:"petal", ray:"128,222,234" },
+    amb:{ glyphs:["✧","·"], mode:"twinkle", count:7, color:"#ffffff" } },
+
+  { id:"crawlies", icon:"🐜", name:"Creepy Crawlies", noun:"crawly",
+    bugs:[["🐜","ant","march",0.6],["🦗","cricket","hop",1.5],["🐛","caterpillar","march",0.35],["🐌","snail","glide",0.25],["🕷️","spider","dash",1.4]],
+    tile:{ kind:"bricks", a:"#8d6e63", b:"#5d4037", r:"6px" }, page:"#efe6df", move:"none", trail:["·","⁎"],
+    fx:{ confetti:["#7cb342","#8d6e63","#ffb300","#ffffff","#ef5350","#26a69a"],
+         sparks:["124,179,66","141,110,99","255,179,0","255,255,255","239,83,80","38,166,154","174,213,129"],
+         burst:["🍃","✨","🌱"], rain:["🍃","🌱"], shape:"diamond", ray:"174,213,129" },
+    amb:{ glyphs:["·","•"], mode:"drift", count:6, color:"#d7ccc8" } },
+
+  { id:"underwater", icon:"🦈", name:"Under the Sea", noun:"sea animal",
+    bugs:[["🦈","shark","dash",1.6],["🐋","whale","glide",0.5],["🦀","crab","march",0.8],["🦞","lobster","zig",1.0],["🐟","fish","wander",1.2]],
+    tile:{ kind:"zigzag", a:"#0d6e8a", b:"#12a4c4", r:"20px" }, page:"#dff3f7", move:"none", trail:["○","·"],
+    fx:{ confetti:["#26c6da","#ffffff","#ff7043","#ffd54f","#7e57c2","#66bb6a"],
+         sparks:["38,198,218","255,255,255","255,112,67","255,213,79","126,87,194","102,187,106","128,222,234"],
+         burst:["🌊","🐚","✨"], rain:["💧","🐚"], shape:"circle", ray:"128,222,234" },
+    amb:{ glyphs:["○","◦"], mode:"rise", count:9, color:"#e6fbff" } },
+
+  { id:"furrypals", icon:"🐩", name:"Furry Pals", noun:"furry pal",
+    bugs:[["🐈","cat","zig",1.2],["🐩","poodle","hop",1.2],["🦮","guide dog","march",0.9],["🐇","rabbit","hop",1.6],["🦡","badger","wander",0.7]],
+    tile:{ kind:"hstripes", a:"#ffe0b2", b:"#ffcc80", r:"24px", light:true }, page:"#fff3e0", move:"none", trail:["♡","·"],
+    fx:{ confetti:["#ff8a65","#ffd54f","#ba68c8","#4dd0e1","#f06292","#ffffff"],
+         sparks:["255,138,101","255,213,79","186,104,200","77,208,225","240,98,146","255,255,255","255,183,77"],
+         burst:["🐾","✨","🦴"], rain:["🐾","✨"], shape:"petal", ray:"255,183,77" },
+    amb:{ glyphs:["♡"], mode:"twinkle", count:6, color:"#ffcdd2" } },
+
+  { id:"bigones", icon:"🐘", name:"Big Animals", noun:"big animal",
+    bugs:[["🐘","elephant","march",0.5],["🦏","rhino","dash",1.0],["🦛","hippo","glide",0.4],["🐃","buffalo","wander",0.6],["🐻","bear","wander",0.8]],
+    tile:{ kind:"zigzag", a:"#b0bec5", b:"#78909c", r:"12px", light:true }, page:"#eceff1", move:"none", trail:["🐾","·"],
+    fx:{ confetti:["#78909c","#ffb74d","#8d6e63","#ffffff","#66bb6a","#42a5f5"],
+         sparks:["120,144,156","255,183,77","141,110,99","255,255,255","102,187,106","66,165,245","176,190,197"],
+         burst:["🌿","✨","🥜"], rain:["🍃","✨"], shape:"triangle", ray:"176,190,197" } }
+]
+
+/* 🧱 tile background designs */
+function tileStyle(t){
+  const a = t.a, b = t.b, c = t.c || t.a
+  let bg
+  switch(t.kind){
+    case "waves":    bg = `radial-gradient(circle at 50% 100%, ${b} 0 34%, transparent 36%) 0 0/34px 18px, ${a}`; break
+    case "checker":  bg = `conic-gradient(${a} 25%, ${b} 0 50%, ${a} 0 75%, ${b} 0) 0 0/46px 46px`; break
+    case "stripes":  bg = `repeating-linear-gradient(45deg, ${a} 0 14px, ${b} 14px 28px)`; break
+    case "dots":     bg = `radial-gradient(circle, ${b} 0 4px, transparent 5px) 0 0/22px 22px, radial-gradient(circle, ${b} 0 3px, transparent 4px) 11px 11px/22px 22px, ${a}`; break
+    case "grid":     bg = `linear-gradient(${b} 2px, transparent 2px) 0 0/30px 30px, linear-gradient(90deg, ${b} 2px, transparent 2px) 0 0/30px 30px, ${a}`; break
+    case "diamonds": bg = `linear-gradient(135deg, ${b} 25%, transparent 25%) -12px 0/24px 24px, linear-gradient(225deg, ${b} 25%, transparent 25%) -12px 0/24px 24px, linear-gradient(315deg, ${b} 25%, transparent 25%) 0 0/24px 24px, linear-gradient(45deg, ${b} 25%, transparent 25%) 0 0/24px 24px, ${a}`; break
+    case "plaid":    bg = `repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0 8px, transparent 8px 24px), repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0 8px, transparent 8px 24px), ${a}`; break
+    case "stars":    bg = `radial-gradient(circle, ${b} 0 1.5px, transparent 2px) 0 0/28px 28px, radial-gradient(circle, rgba(255,255,255,0.7) 0 1px, transparent 1.6px) 14px 14px/28px 28px, linear-gradient(150deg, ${a}, ${c})`; break
+    case "polka":    bg = `radial-gradient(circle, ${b} 0 8px, transparent 9px) 0 0/34px 34px, radial-gradient(circle, ${b} 0 4px, transparent 5px) 17px 17px/34px 34px, ${a}`; break
+    case "zigzag":   bg = `linear-gradient(135deg, ${b} 25%, transparent 25%) -20px 0/40px 40px, linear-gradient(225deg, ${b} 25%, transparent 25%) -20px 0/40px 40px, linear-gradient(315deg, ${b} 25%, transparent 25%) 0 0/40px 40px, linear-gradient(45deg, ${b} 25%, transparent 25%) 0 0/40px 40px, ${a}`; break
+    case "rings":    bg = `radial-gradient(circle, transparent 0 9px, ${b} 10px 12px, transparent 13px) 0 0/34px 34px, ${a}`; break
+    case "grad":     bg = `linear-gradient(160deg, ${a}, ${b})`; break
+    case "tri":      bg = `linear-gradient(60deg, ${b} 25%, transparent 25.5%) 0 0/38px 38px, linear-gradient(-60deg, ${b} 25%, transparent 25.5%) 0 0/38px 38px, ${a}`; break
+    case "hstripes": bg = `repeating-linear-gradient(0deg, ${a} 0 16px, ${b} 16px 32px)`; break
+    case "vstripes": bg = `repeating-linear-gradient(90deg, ${a} 0 16px, ${b} 16px 32px)`; break
+    case "bricks":   bg = `repeating-linear-gradient(0deg, ${b} 0 2px, transparent 2px 30px), repeating-linear-gradient(90deg, ${b} 0 2px, transparent 2px 60px), ${a}`; break
+    default:         bg = "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.08), transparent 60%), linear-gradient(145deg,#1a1a1a,#000000)"
+  }
+  return bg
+}
+
+let currentGameTheme = GAME_THEMES[0]
+let trailGlyphs = ["✨","⭐","✦","✧"]
+let rainEmoji = []
+let ambientLayer = null
+const gameThemeSelector = document.getElementById("gameThemeSelector")
+
+/* the decoration emojis used in bursts: always the scoring shape + this theme's own */
+function fxEmojis(){
+  return [targetShape, ...currentGameTheme.fx.burst]
+}
+
+function buildAmbient(t){
+
+  if(!ambientLayer){
+    ambientLayer = document.createElement("div")
+    ambientLayer.id = "ambientLayer"
+    gameArea.insertBefore(ambientLayer, animalLayer)
+  }
+  ambientLayer.innerHTML = ""
+  const a = t.amb
+  if(!a) return
+
+  ambientLayer.dataset.mode = a.mode
+  ambientLayer.style.setProperty("--amb", a.color || "#fff")
+
+  for(let i = 0; i < a.count; i++){
+    const el = document.createElement("span")
+    el.className = "amb"
+    el.textContent = a.glyphs[i % a.glyphs.length]
+    el.style.fontSize = (14 + Math.random()*16) + "px"
+
+    if(a.mode === "fall" || a.mode === "rise"){
+      el.style.left = (3 + Math.random()*92) + "%"
+      el.style.setProperty("--sway", (Math.random()*60 - 30) + "px")
+      el.style.animationDuration = (8 + Math.random()*7) + "s"
+    }else if(a.mode === "drift"){
+      el.style.top = (4 + Math.random()*80) + "%"
+      el.style.animationDuration = (18 + Math.random()*14) + "s"
+    }else{
+      el.style.left = (3 + Math.random()*92) + "%"
+      el.style.top  = (4 + Math.random()*88) + "%"
+      el.style.animationDuration = (2 + Math.random()*2.5) + "s"
+    }
+    el.style.animationDelay = -(Math.random()*12) + "s"
+    ambientLayer.appendChild(el)
+  }
+}
+
+function applyGameTheme(id){
+
+  const t = GAME_THEMES.find(x => x.id === id) || GAME_THEMES[0]
+  currentGameTheme = t
+
+  /* 🐾 the 5 creatures on the board */
+  animals = t.bugs.map(b => b[0])
+  animalNames = {}
+  t.bugs.forEach(b => animalNames[b[0]] = b[1])
+
+  /* 🎨 look */
+  const root = document.documentElement.style
+  const tileVars = ["--tile-radius","--tile-bg","--tile-edge","--tile-shadow","--tile-inset","--tile-inset-blur","--glit1","--glit2","--glit3","--sweep"]
+  if(t.tile.kind === "default"){
+    tileVars.forEach(p => root.removeProperty(p))          // the original deep-ocean tiles
+  }else{
+    root.setProperty("--tile-radius", t.tile.r || "12px")
+    root.setProperty("--tile-bg", tileStyle(t.tile))
+    root.setProperty("--tile-edge", t.tile.kind === "dark" ? "rgba(255,255,255,0.25)" : (t.tile.light ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.55)"))
+    root.setProperty("--tile-shadow", t.tile.light ? "rgba(0,0,0,0.3)" : "rgba(0,0,0,0.8)")
+    root.setProperty("--tile-inset", "rgba(255,255,255,0.08)")
+    root.setProperty("--tile-inset-blur", "12px")
+    root.setProperty("--glit1", "#ffffff")
+    root.setProperty("--glit2", "#ffe066")
+    root.setProperty("--glit3", "#ffffff")
+    root.setProperty("--sweep", "rgba(255,255,255,0.25)")
+  }
+  root.setProperty("--page-bg", t.page)
+  root.setProperty("--ray", t.fx.ray)
+  if(t.look === "sea"){
+    root.removeProperty("--fl1")
+    root.removeProperty("--fl2")
+  }else{
+    root.setProperty("--fl1", t.fx.sparks[0])
+    root.setProperty("--fl2", t.fx.sparks[4] || t.fx.sparks[1])
+  }
+  document.body.dataset.gtheme = t.id
+  document.body.dataset.move   = t.move
+  document.body.dataset.cshape = t.fx.shape
+
+  /* 🎉 celebration palettes */
+  confettiColors = t.fx.confetti
+  dotColors      = t.fx.dots || t.fx.confetti
+  bubbleBlues    = t.fx.sparks
+  trailGlyphs    = t.trail
+  rainEmoji      = t.fx.rain || []
+
+  buildAmbient(t)
+  if(gameThemeSelector) gameThemeSelector.value = t.id
+}
+
+function fillGameThemeOptions(){
+  gameThemeSelector.innerHTML = GAME_THEMES.map(t =>
+    `<option value="${t.id}">${t.icon} ${t.name}</option>`
+  ).join("")
+}
+
+/* 🎛️ small header dropdown — changes the whole look and starts a new game */
+gameThemeSelector.onchange = ()=>{
+
+  if(isBusy){
+    gameThemeSelector.value = currentGameTheme.id
+    return
+  }
+
+  applyGameTheme(gameThemeSelector.value)
+  try{ localStorage.setItem("seablast_gametheme", currentGameTheme.id) }catch(e){}
+  gameThemeSelector.blur()
+  newGame()
+}
+
+/* start with the saved theme (or the Garden Bugs look) */
+fillGameThemeOptions()
+{
+  let saved = ""
+  try{ saved = localStorage.getItem("seablast_gametheme") || "" }catch(e){}
+  applyGameTheme(saved)
+}
 
 /* ===================================================== */
 /* 🚀 INIT */
